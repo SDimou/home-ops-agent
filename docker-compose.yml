@@ -1,0 +1,74 @@
+services:
+  mcp-server:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOME_OPS_TRANSPORT: http
+      HOME_OPS_HOST: 0.0.0.0
+      HOME_OPS_PORT: "8000"
+    ports:
+      - "127.0.0.1:8000:8000" # this computer only: the server has no login
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+
+  # One question per run: docker compose run --rm agent "..."
+  agent:
+    build:
+      context: .
+      args:
+        EXTRAS: "[agent]"
+    profiles: [agent]
+    entrypoint: ["home-ops"]
+    env_file:
+      - path: .env.agent
+        required: false
+    environment:
+      HOME_OPS_AGENT_MCP_URL: http://mcp-server:8000/mcp
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+
+  # Measures the agent on the demo home: docker compose run --rm evals
+  evals:
+    build:
+      context: .
+      args:
+        EXTRAS: "[agent]"
+    profiles: [agent]
+    entrypoint: ["home-ops-evals", "--out", "/results"]
+    env_file:
+      - path: .env.agent
+        required: false
+    volumes:
+      - ./results:/results
+    healthcheck:
+      disable: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+
+  # Phase 4. Start with: docker compose --profile rag up -d
+  qdrant:
+    image: qdrant/qdrant:latest # pin a version when phase 4 starts
+    profiles: [rag]
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    mem_limit: 1g
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:
